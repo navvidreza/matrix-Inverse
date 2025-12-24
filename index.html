@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>محاسبه وارون ماتریس</title>
+
+  <!-- math.js برای محاسبات ماتریسی -->
+  <script src="https://cdn.jsdelivr.net/npm/mathjs@11.11.2/lib/browser/math.js"></script>
+  <!-- html2canvas برای خروجی گرفتن PNG از جدول -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+  <style>
+    body{
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+      background:#0b1220; color:#e8eefc; margin:0;
+    }
+    .wrap{ max-width:1100px; margin:0 auto; padding:20px; }
+    .card{
+      background:#121a2b; border:1px solid #223056;
+      border-radius:14px; padding:16px; margin:12px 0;
+      box-shadow: 0 8px 25px rgba(0,0,0,.25);
+    }
+    h1{ margin:10px 0 18px; font-size:22px; }
+    h2{ margin:0 0 12px; font-size:18px; }
+    label{ display:block; margin:10px 0 6px; color:#b9c7ef; }
+    input, select, button, textarea{
+      width:100%; padding:10px 12px; border-radius:10px;
+      border:1px solid #2a3a67; background:#0f1729; color:#e8eefc;
+      box-sizing:border-box;
+    }
+    .row{ display:flex; gap:12px; flex-wrap:wrap; }
+    .row > div{ flex:1 1 220px; }
+    .btns{ display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+    button{
+      width:auto; cursor:pointer; border:1px solid #3a52a0;
+      background:#193059; padding:10px 14px;
+    }
+    button:hover{ filter:brightness(1.08); }
+    .hint{ color:#9db0e6; font-size:13px; line-height:1.7; }
+    .err{ color:#ffb4b4; background:#2a1212; border:1px solid #5a2a2a; padding:10px 12px; border-radius:10px; }
+    .ok{ color:#b6ffcc; background:#102517; border:1px solid #1f5a35; padding:10px 12px; border-radius:10px; }
+
+    /* table */
+    .matrix-box{ overflow:auto; padding:10px; background:#0f1729; border-radius:12px; border:1px solid #2a3a67; }
+    table.matrix{ border-collapse:collapse; margin:auto; }
+    table.matrix td{
+      border:1px solid #2a3a67; padding:8px 10px; min-width:72px;
+      text-align:center; font-variant-numeric: tabular-nums;
+      background:#0c1322;
+    }
+    .titlebar{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:10px 0; }
+    .smallbtn{ padding:8px 10px; font-size:13px; background:#152a4e; border-color:#3351a6; }
+    .split{ display:grid; grid-template-columns: 1fr; gap:12px; }
+    @media (min-width: 900px){
+      .split{ grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <h1>محاسبه وارون ماتریس (Inverse) — نسخه وب</h1>
+
+    <div class="card">
+      <h2>تنظیمات</h2>
+
+      <div class="row">
+        <div>
+          <label>اندازه ماتریس (n×n)</label>
+          <input id="n" type="number" min="1" value="3" />
+        </div>
+        <div>
+          <label>نوع ورود</label>
+          <select id="mode">
+            <option value="random">رندومِ وارون‌پذیر</option>
+            <option value="manual">ورود دستی</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="randomBox" class="row">
+        <div>
+          <label>حد پایین (low)</label>
+          <input id="low" type="number" value="-3" />
+        </div>
+        <div>
+          <label>حد بالا (high)</label>
+          <input id="high" type="number" value="3" />
+        </div>
+        <div>
+          <label>حداکثر تلاش (max tries)</label>
+          <input id="tries" type="number" min="1" value="200" />
+        </div>
+      </div>
+
+      <div id="manualBox" style="display:none;">
+        <label>ماتریس را وارد کنید (هر سطر در یک خط، اعداد با فاصله)</label>
+        <textarea id="manualInput" rows="6" placeholder="مثال برای n=3:
+1 2 3
+0 1 4
+5 6 0"></textarea>
+        <div class="hint">
+          باید دقیقاً n سطر داشته باشی و هر سطر دقیقاً n عدد.
+        </div>
+      </div>
+
+      <div class="btns">
+        <button id="buildManualBtn" style="display:none;">ساخت جدول ورودی</button>
+        <button id="genBtn">محاسبه</button>
+        <button id="resetBtn">ریست</button>
+      </div>
+
+      <div id="msg" style="margin-top:12px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="split">
+        <div>
+          <div class="titlebar">
+            <h2 style="margin:0;">Matrix A</h2>
+            <button class="smallbtn" id="dlA" disabled>دانلود PNG</button>
+          </div>
+          <div class="matrix-box" id="boxA">
+            <div class="hint">بعد از محاسبه، ماتریس اینجا نمایش داده می‌شود.</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="titlebar">
+            <h2 style="margin:0;">Inverse of A</h2>
+            <button class="smallbtn" id="dlInv" disabled>دانلود PNG</button>
+          </div>
+          <div class="matrix-box" id="boxInv">
+            <div class="hint">بعد از محاسبه، وارون اینجا نمایش داده می‌شود.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  function showMsg(kind, text){
+    const el = $("msg");
+    el.innerHTML = `<div class="${kind}">${text}</div>`;
+  }
+
+  function clearMsg(){ $("msg").innerHTML = ""; }
+
+  function clampInt(x, min=1){
+    const v = Number.parseInt(x, 10);
+    if (!Number.isFinite(v) || v < min) return null;
+    return v;
+  }
+
+  function round3(x){
+    // مشابه numpy با precision=3
+    return Math.round(x * 1000) / 1000;
+  }
+
+  function makeTable(matrix){
+    const table = document.createElement("table");
+    table.className = "matrix";
+    const tbody = document.createElement("tbody");
+
+    for (let r=0; r<matrix.length; r++){
+      const tr = document.createElement("tr");
+      for (let c=0; c<matrix.length; c++){
+        const td = document.createElement("td");
+        const v = matrix[r][c];
+        const shown = (typeof v === "number") ? round3(v).toFixed(3) : String(v);
+        td.textContent = shown;
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    return table;
+  }
+
+  function renderMatrix(boxId, title, matrix){
+    const box = $(boxId);
+    box.innerHTML = "";
+    box.appendChild(makeTable(matrix));
+  }
+
+  function randInt(low, high){
+    return Math.floor(Math.random() * (high - low + 1)) + low;
+  }
+
+  function generateInvertibleRandomMatrix(n, low, high, maxTries){
+    for (let t=0; t<maxTries; t++){
+      const A = Array.from({length:n}, () =>
+        Array.from({length:n}, () => randInt(low, high))
+      );
+
+      // دترمینان
+      const det = math.det(A);
+      if (Math.abs(det) > 1e-12) return A;
+    }
+    return null;
+  }
+
+  function parseManualTextarea(n, text){
+    const lines = text.split("\n").map(s => s.trim()).filter(Boolean);
+    if (lines.length !== n) throw new Error(`باید دقیقاً ${n} سطر وارد کنید.`);
+    const A = [];
+    for (let i=0; i<n; i++){
+      const parts = lines[i].split(/\s+/).filter(Boolean);
+      if (parts.length !== n) throw new Error(`سطر ${i+1} باید دقیقاً ${n} عدد داشته باشد.`);
+      const row = parts.map(x => {
+        const v = Number(x);
+        if (!Number.isFinite(v)) throw new Error(`فقط عدد مجاز است (سطر ${i+1}).`);
+        return v;
+      });
+      A.push(row);
+    }
+    return A;
+  }
+
+  async function downloadBoxAsPng(boxEl, filename){
+    const canvas = await html2canvas(boxEl, { backgroundColor: null, scale: 2 });
+    const link = document.createElement("a");
+    link.download = filename;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  }
+
+  function setDownloadsEnabled(enabled){
+    $("dlA").disabled = !enabled;
+    $("dlInv").disabled = !enabled;
+  }
+
+  function resetUI(){
+    clearMsg();
+    $("boxA").innerHTML = `<div class="hint">بعد از محاسبه، ماتریس اینجا نمایش داده می‌شود.</div>`;
+    $("boxInv").innerHTML = `<div class="hint">بعد از محاسبه، وارون اینجا نمایش داده می‌شود.</div>`;
+    setDownloadsEnabled(false);
+  }
+
+  function syncMode(){
+    const mode = $("mode").value;
+    $("randomBox").style.display = (mode === "random") ? "" : "none";
+    $("manualBox").style.display = (mode === "manual") ? "" : "none";
+    $("buildManualBtn").style.display = (mode === "manual") ? "" : "none";
+    resetUI();
+  }
+
+  $("mode").addEventListener("change", syncMode);
+
+  $("resetBtn").addEventListener("click", () => {
+    resetUI();
+  });
+
+  $("buildManualBtn").addEventListener("click", () => {
+    const n = clampInt($("n").value, 1);
+    if (!n) return showMsg("err", "❌ اندازه ماتریس (n) معتبر نیست.");
+    // کمک: یک قالب آماده توی textarea بذاریم
+    const template = Array.from({length:n}, () => Array.from({length:n}, (_,j)=> (j===0?1:0)).join(" ")).join("\n");
+    $("manualInput").value = template;
+    showMsg("ok", "✅ قالب نمونه ساخته شد. عددها را جایگزین کنید و سپس «محاسبه» را بزنید.");
+  });
+
+  $("genBtn").addEventListener("click", () => {
+    try{
+      clearMsg();
+      resetUI();
+
+      const n = clampInt($("n").value, 1);
+      if (!n) return showMsg("err", "❌ اندازه ماتریس (n) معتبر نیست.");
+
+      let A;
+      if ($("mode").value === "random"){
+        const low = Number($("low").value);
+        const high = Number($("high").value);
+        const tries = clampInt($("tries").value, 1);
+        if (!Number.isFinite(low) || !Number.isFinite(high) || low > high){
+          return showMsg("err", "❌ بازه رندوم (low/high) معتبر نیست.");
+        }
+        if (!tries) return showMsg("err", "❌ max tries معتبر نیست.");
+
+        A = generateInvertibleRandomMatrix(n, low, high, tries);
+        if (!A){
+          return showMsg("err", "❌ ماتریس وارون‌پذیر پیدا نشد. بازه را بزرگ‌تر کنید یا tries را بیشتر کنید.");
+        }
+      } else {
+        const text = $("manualInput").value || "";
+        A = parseManualTextarea(n, text);
+        const det = math.det(A);
+        if (Math.abs(det) <= 1e-12){
+          return showMsg("err", "❌ این ماتریس وارون‌پذیر نیست (دترمینان تقریباً صفر است).");
+        }
+      }
+
+      // inverse
+      const inv = math.inv(A);
+
+      // برای نمایش مرتب: اعداد را Number کنیم
+      const invArr = inv.map(row => row.map(v => Number(v)));
+
+      renderMatrix("boxA", "Matrix A", A);
+      renderMatrix("boxInv", "Inverse of A", invArr);
+
+      setDownloadsEnabled(true);
+      showMsg("ok", "✅ محاسبه انجام شد. می‌تونی PNG هر جدول رو دانلود کنی.");
+
+      // hook دانلود
+      $("dlA").onclick = () => downloadBoxAsPng($("boxA"), "matrix_A.png");
+      $("dlInv").onclick = () => downloadBoxAsPng($("boxInv"), "matrix_inverse.png");
+
+    } catch (e){
+      showMsg("err", "❌ " + (e?.message ?? "خطای نامشخص"));
+    }
+  });
+
+  // init
+  syncMode();
+</script>
+<footer style="
+  margin-top:40px;
+  text-align:center;
+  color:#9db0e6;
+  font-size:14px;
+  opacity:0.8;
+">
+  نوشته شده توسط <strong>navidreza</strong>
+</footer>
+
+</body>
+</html>
